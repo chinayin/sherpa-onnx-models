@@ -7,6 +7,7 @@ OUT_ROOT="local/out"
 VERSION=""
 DRY_RUN=1
 CONFIRM=0
+REPLACE_TAG=0
 VERBOSE=0
 
 die() {
@@ -33,6 +34,7 @@ Options:
   --version TAG     Optional CalVer tag to create on HF (e.g. v26.12.5)
   --dry-run         Print the upload plan without pushing (default)
   --confirm         Actually upload to Hugging Face (requires HF_TOKEN)
+  --replace-tag     Delete an existing remote HF tag of the same name before recreating it
   -v, --verbose     Print diagnostic details to stderr
   -h, --help        Show this help message
 
@@ -68,6 +70,10 @@ while [ $# -gt 0 ]; do
     --confirm)
       DRY_RUN=0
       CONFIRM=1
+      shift
+      ;;
+    --replace-tag)
+      REPLACE_TAG=1
       shift
       ;;
     -v|--verbose)
@@ -183,6 +189,10 @@ echo "Uploading ${MODEL_DIR} -> ${HF_REPO}..." >&2
   --commit-message "${COMMIT_MSG}" >&2
 
 if [ -n "${VERSION}" ]; then
+  if [ "${REPLACE_TAG}" -eq 1 ]; then
+    echo "Deleting existing HF tag ${VERSION} on ${HF_REPO} (if present)..." >&2
+    "${HF_BIN}" repos tag delete "${HF_REPO}" "${VERSION}" --repo-type model -y >&2 || true
+  fi
   echo "Creating HF tag ${VERSION} on ${HF_REPO}..." >&2
   "${HF_BIN}" repos tag create "${HF_REPO}" "${VERSION}" \
     --repo-type model \

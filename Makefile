@@ -15,6 +15,7 @@ UPSTREAM_DIR ?= $(LOCAL_DIR)/upstream
 OUT_DIR      ?= $(LOCAL_DIR)/out
 VERSION      ?=
 DRY_RUN      ?= 1
+REPLACE_TAG  ?= 0
 
 help: ## Show help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | \
@@ -76,10 +77,12 @@ manifest: ## Generate meta.json, checksums.sha256, and HF Model Card README.md
 	@"$(PYTHON)" scripts/build_manifest.py --config "$(CONFIG)" --out-root "$(OUT_DIR)" --version "$(VERSION)"
 
 publish: ## Publish exported model to Hugging Face (DRY_RUN=1 by default)
-	@if [ "$(DRY_RUN)" = "0" ]; then \
-		bash scripts/publish_hf.sh --config "$(CONFIG)" --out-root "$(OUT_DIR)" --version "$(VERSION)" --confirm; \
+	@extra_args=""; \
+	if [ "$(REPLACE_TAG)" = "1" ]; then extra_args="--replace-tag"; fi; \
+	if [ "$(DRY_RUN)" = "0" ]; then \
+		bash scripts/publish_hf.sh --config "$(CONFIG)" --out-root "$(OUT_DIR)" --version "$(VERSION)" --confirm $$extra_args; \
 	else \
-		bash scripts/publish_hf.sh --config "$(CONFIG)" --out-root "$(OUT_DIR)" --version "$(VERSION)" --dry-run; \
+		bash scripts/publish_hf.sh --config "$(CONFIG)" --out-root "$(OUT_DIR)" --version "$(VERSION)" --dry-run $$extra_args; \
 	fi
 
 clean: ## Remove local build artifacts under local/out

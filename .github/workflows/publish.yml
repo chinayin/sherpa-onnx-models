@@ -34,6 +34,11 @@ on:
         required: false
         default: ""
         type: string
+      replace_tag:
+        description: Replace an existing remote HF tag of the same name (off by default)
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -116,10 +121,14 @@ jobs:
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
+          REPLACE_FLAG=0
+          if [ "${{ inputs.replace_tag }}" = "true" ]; then
+            REPLACE_FLAG=1
+          fi
           if [ "${{ inputs.publish }}" = "true" ]; then
-            make publish CONFIG="configs/${{ inputs.config }}" VERSION="${{ inputs.version }}" DRY_RUN=0
+            make publish CONFIG="configs/${{ inputs.config }}" VERSION="${{ inputs.version }}" DRY_RUN=0 REPLACE_TAG="${REPLACE_FLAG}"
           else
-            make publish CONFIG="configs/${{ inputs.config }}" VERSION="${{ inputs.version }}" DRY_RUN=1
+            make publish CONFIG="configs/${{ inputs.config }}" VERSION="${{ inputs.version }}" DRY_RUN=1 REPLACE_TAG="${REPLACE_FLAG}"
           fi
 
   release:
