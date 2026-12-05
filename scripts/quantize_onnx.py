@@ -30,6 +30,7 @@ def _remove_model_files(onnx_path: Path) -> None:
 def _quantize_one(
     src: Path,
     dst: Path,
+    stem: str,
     opset: int,
     ext_threshold_mb: int,
     keep_fp32: bool,
@@ -42,6 +43,18 @@ def _quantize_one(
         src_bytes >= threshold_bytes or (src.parent / f"{src.name}.data").is_file()
     )
 
+    # 对齐 sherpa-onnx 官方 0.6B 量化配置，避免 x86_64 AVX2 上 decoder MatMulInteger(u8, s8) int16 溢出：
+    #   - encoder: QInt8 对称量化（仅 MatMul / Gemm）
+    #   - decoder: QUInt8 非对称量化（MatMul / Gemm / Gather）
+    if stem == "decoder":
+        weight_type = QuantType.QUInt8
+        symmetric = False
+        op_types = ["MatMul", "Gemm", "Gather"]
+    else:
+        weight_type = QuantType.QInt8
+        symmetric = True
+        op_types = ["MatMul", "Gemm"]
+
     tmp_dir = dst.parent / f"_tmp_quant_{dst.stem}"
     shutil.rmtree(tmp_dir, ignore_errors=True)
     tmp_dir.mkdir(parents=True, exist_ok=True)
@@ -49,19 +62,20 @@ def _quantize_one(
 
     print(
         f"[quantize] {src.name} ({src_bytes / (1024 * 1024):.1f} MiB) -> {dst.name} "
-        f"(use_external_data_format={need_ext_during_quant})",
+        f"(weight_type={weight_type.name}, symmetric={symmetric}, "
+        f"use_external_data_format={need_ext_during_quant})",
         flush=True,
     )
     quantize_dynamic(
         model_input=str(src),
         model_output=str(raw_dst),
-        op_types_to_quantize=["MatMul", "Gemm", "Gather"],
-        weight_type=QuantType.QInt8,
+        op_types_to_quantize=op_types,
+        weight_type=weight_type,
         per_channel=True,
         reduce_range=False,
         use_external_data_format=need_ext_during_quant,
         extra_options={
-            "WeightSymmetric": True,
+            "WeightSymmetric": symmetric,
             "PerChannel": True,
         },
     )
@@ -103,6 +117,7 @@ def main() -> None:
         _quantize_one(
             src=src,
             dst=dst,
+            stem=stem,
             opset=opset,
             ext_threshold_mb=ext_threshold_mb,
             keep_fp32=keep_fp32,

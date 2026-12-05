@@ -36,7 +36,10 @@ This document records the exact ONNX graph contract required by `k2-fsa/sherpa-o
    - FP32 `decoder.onnx` for 1.7B is ~7 GiB and exceeds the 2 GiB ONNX protobuf limit.
    - `torch.onnx.export` writes raw files into an isolated temporary subdirectory (`_tmp_<component>/`), then `patch_onnx` consolidates tensors into a single external data file (`<model>.onnx.data`) with a **relative** `location` field.
    - During INT8 quantization, ORT is invoked with `use_external_data_format=True` whenever the source exceeds the threshold. After quantization, if total serialized size fits safely under `external_data_threshold_mb` (default `1900 MiB`), the INT8 graph is repacked into a single self-contained `.onnx` file; otherwise it is saved cleanly as `<model>.int8.onnx` + `<model>.int8.onnx.data` with a relative path.
-4. **Relocation verification**: `verify_runtime.py` copies/links the final exported artifacts into a fresh temporary directory before initializing `sherpa_onnx.OfflineRecognizer.from_qwen3_asr(...)` to guarantee no absolute build paths leaked into ONNX external data references.
+4. **Quantization dtype alignment (`QInt8` encoder / `QUInt8` decoder)**:
+   - Matches official `csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8`: `encoder` uses symmetric `QInt8` (`MatMul`/`Gemm`), while `decoder` uses asymmetric `QUInt8` (`MatMul`/`Gemm`/`Gather`).
+   - Using symmetric `QInt8` with `reduce_range=False` on the decoder causes `int16` accumulator saturation/overflow on x86_64 AVX2 (non-VNNI) CPUs during `MatMulInteger(uint8, int8)`, producing repetitive garbage logits; `QUInt8` eliminates this completely.
+5. **Relocation verification**: `verify_runtime.py` copies/links the final exported artifacts into a fresh temporary directory before initializing `sherpa_onnx.OfflineRecognizer.from_qwen3_asr(...)` to guarantee no absolute build paths leaked into ONNX external data references.
 
 ## 3. Upstream Model Dimensions
 

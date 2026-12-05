@@ -66,7 +66,11 @@ quantize: ## Quantize encoder and decoder to INT8 in a pure-ORT process (no torc
 	@"$(PYTHON)" scripts/verify_contract.py --config "$(CONFIG)" --out-root "$(OUT_DIR)" --stage final
 
 verify: ## Run sherpa-onnx runtime gate checks on the exported model
-	@"$(PYTHON)" scripts/verify_runtime.py --config "$(CONFIG)" --out-root "$(OUT_DIR)"
+	@if [ -n "$(VERIFY_WAV)" ]; then \
+		"$(PYTHON)" scripts/verify_runtime.py --config "$(CONFIG)" --out-root "$(OUT_DIR)" --wav "$(VERIFY_WAV)" --expect-substring "$(EXPECT_SUBSTRING)"; \
+	else \
+		"$(PYTHON)" scripts/verify_runtime.py --config "$(CONFIG)" --out-root "$(OUT_DIR)"; \
+	fi
 
 manifest: ## Generate meta.json, checksums.sha256, and HF Model Card README.md
 	@"$(PYTHON)" scripts/build_manifest.py --config "$(CONFIG)" --out-root "$(OUT_DIR)" --version "$(VERSION)"
