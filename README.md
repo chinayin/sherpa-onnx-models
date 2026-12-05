@@ -51,6 +51,7 @@ hf download chinayin/sherpa-onnx-qwen3-asr-1.7B-int8 \
 
 ## Documentation
 
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — System architecture, export/quantization pipeline flowcharts, memory/2 GiB design decisions, and parity benchmarks.
 - [docs/EXPORT_CONTRACT.md](docs/EXPORT_CONTRACT.md) — `sherpa-onnx` Qwen3-ASR ONNX graph contract, 2 GiB external-data handling, and audit notes.
 
 ## License

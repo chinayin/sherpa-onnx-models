@@ -51,6 +51,7 @@ hf download chinayin/sherpa-onnx-qwen3-asr-1.7B-int8 \
 
 ## 文档
 
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 整体系统架构图、导出量化与门禁流程图、16 GiB Runner 内存/2 GiB 外置权重设计决策与数值等价验证结论。
 - [docs/EXPORT_CONTRACT.md](docs/EXPORT_CONTRACT.md) — `sherpa-onnx` Qwen3-ASR 三段图契约、2 GiB 外部权重处理与审计记录。
 
 ## 许可证
