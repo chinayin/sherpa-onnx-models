@@ -171,7 +171,7 @@ fi
 vlog "using hf binary: ${HF_BIN}"
 
 # 先确保目标模型仓存在（幂等）
-CREATE_ARGS=("repo" "create" "${HF_REPO}" "--repo-type" "model" "--exist-ok")
+CREATE_ARGS=("repos" "create" "${HF_REPO}" "--repo-type" "model" "--exist-ok")
 if [ "${IS_PRIVATE}" -eq 1 ]; then
   CREATE_ARGS+=("--private")
 fi
@@ -184,7 +184,7 @@ echo "Uploading ${MODEL_DIR} -> ${HF_REPO}..." >&2
 
 if [ -n "${VERSION}" ]; then
   echo "Creating HF tag ${VERSION} on ${HF_REPO}..." >&2
-  "${HF_BIN}" repo tag create "${HF_REPO}" "${VERSION}" \
+  "${HF_BIN}" repos tag create "${HF_REPO}" "${VERSION}" \
     --repo-type model \
     --message "Release ${VERSION} (${UPSTREAM_REPO}@${UPSTREAM_REV:0:7})" >&2
 fi
