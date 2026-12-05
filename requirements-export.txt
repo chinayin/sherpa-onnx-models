@@ -1,8 +1,0 @@
-# Install PyTorch CPU wheel separately on Linux CI to avoid 2+ GiB CUDA libraries:
-#   pip install --index-url https://download.pytorch.org/whl/cpu torch==2.15.0
-numpy==2.5.5
-onnx==1.23.2
-onnxruntime==1.32.0
-safetensors==0.8.0
-huggingface-hub==2.6.0
-PyYAML==6.0.4

@@ -31,7 +31,7 @@ make check
 
 ## Exporting & Publishing
 
-Exports run via **GitHub Actions** (`Actions -> Export and Publish -> Run workflow`, `workflow_dispatch` only):
+Exports run via **GitHub Actions** (`Actions -> Publish Model -> Run workflow`, `workflow_dispatch` only):
 
 1. Start with `config=qwen3-asr-0.6b-int8` and `publish=false` (dry-run) to validate the pipeline end-to-end.
 2. Run `config=qwen3-asr-1.7b-int8` with `publish=false` first, then `publish=true` and a CalVer tag (e.g., `v26.12.5`) after inspecting the gate results.

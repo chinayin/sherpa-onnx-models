@@ -31,7 +31,7 @@ make check
 
 ## 通过 GitHub Actions 导出与发布
 
-导出工作流仅支持手动触发（`Actions -> Export and Publish -> Run workflow`）：
+导出与发布工作流仅支持手动触发（`Actions -> Publish Model -> Run workflow`）：
 
 1. 先用 `config=qwen3-asr-0.6b-int8`、`publish=false` 跑通整条流水线；
 2. 再跑 `config=qwen3-asr-1.7b-int8`（先 `publish=false` 干跑验收，再设 `publish=true` 并指定 CalVer 标签如 `v26.12.5` 正式发布）；

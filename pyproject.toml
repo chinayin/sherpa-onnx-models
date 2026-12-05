@@ -1,0 +1,40 @@
+[project]
+name = "sherpa-onnx-models"
+version = "0.1.0"
+description = "Reproducible, auditable ONNX export and quantization factory for sherpa-onnx models"
+requires-python = ">=3.14"
+
+[dependency-groups]
+base = [
+  "PyYAML==6.0.4",
+]
+dev = [
+  { include-group = "base" },
+  "pytest==9.2.0",
+  "ruff==0.17.6",
+]
+onnx = [
+  { include-group = "base" },
+  "numpy==2.5.5",
+  "onnx==1.23.2",
+  "onnxruntime==1.32.0",
+]
+# Install PyTorch CPU wheel separately on Linux CI to avoid 2+ GiB CUDA libraries:
+#   pip install --index-url https://download.pytorch.org/whl/cpu torch==2.15.0
+export = [
+  { include-group = "onnx" },
+  "safetensors==0.8.0",
+  "huggingface-hub==2.6.0",
+]
+verify = [
+  { include-group = "onnx" },
+  "sherpa-onnx==2.0.3",
+  "soundfile==0.14.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["scripts"]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py314"

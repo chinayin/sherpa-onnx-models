@@ -25,10 +25,10 @@ ensure-dev-venv:
 		if command -v uv >/dev/null 2>&1; then \
 			py_ver=$$(cat .python-version); \
 			uv venv --python "$$py_ver" "$(VENV_DIR)" >/dev/null 2>&1 || uv venv "$(VENV_DIR)"; \
-			uv pip install --python "$(PYTHON)" -r requirements-dev.txt; \
+			uv pip install --python "$(PYTHON)" --group dev; \
 		elif command -v python3 >/dev/null 2>&1; then \
 			python3 -m venv "$(VENV_DIR)"; \
-			"$(PYTHON)" -m pip install -r requirements-dev.txt; \
+			"$(PYTHON)" -m pip install --group dev; \
 		else \
 			echo "Error: uv or python3 is required to create $(VENV_DIR)" >&2; \
 			exit 2; \

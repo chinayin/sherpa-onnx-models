@@ -1,4 +1,4 @@
-name: Export and Publish
+name: Publish Model
 
 on:
   workflow_dispatch:
@@ -39,7 +39,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: export-${{ inputs.config }}-${{ github.ref }}
+  group: publish-${{ inputs.config }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -67,11 +67,11 @@ jobs:
         with:
           python-version-file: .python-version
 
-      - name: Install export toolchain (PyTorch CPU)
+      - name: Install export and verify toolchain (PyTorch CPU)
         run: |
           python -m venv .venv
           .venv/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.15.0
-          .venv/bin/pip install --no-cache-dir -r requirements-export.txt -r requirements-verify.txt
+          .venv/bin/pip install --no-cache-dir --group export --group verify
 
       - name: Fetch pinned upstream safetensors from Hugging Face
         run: make fetch CONFIG="configs/${{ inputs.config }}"
@@ -87,9 +87,9 @@ jobs:
 
       - name: Run sherpa-onnx runtime verification gates
         run: |
-          mkdir -p local
-          curl -fsSL "https://huggingface.co/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/main/test_wavs/noise2.wav" -o local/verify_zh.wav
-          make verify CONFIG="configs/${{ inputs.config }}" VERIFY_WAV=local/verify_zh.wav EXPECT_SUBSTRING="拨号"
+          make verify CONFIG="configs/${{ inputs.config }}" \
+            VERIFY_WAV=tests/fixtures/verify_zh.wav \
+            EXPECT_SUBSTRING="拨号"
 
       - name: Build checksums.sha256, meta.json, and HF Model Card
         run: make manifest CONFIG="configs/${{ inputs.config }}" VERSION="${{ inputs.version }}"
@@ -136,16 +136,19 @@ jobs:
           name: provenance-${{ needs.export.outputs.model_id }}
           path: dist
 
-      - name: Create GitHub Release with provenance files
+      - name: Prefix provenance files with model_id for multi-model releases
+        run: |
+          mv dist/meta.json "dist/${{ needs.export.outputs.model_id }}-meta.json"
+          mv dist/checksums.sha256 "dist/${{ needs.export.outputs.model_id }}-checksums.sha256"
+
+      - name: Create or update GitHub Release with provenance files
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.version }}
-          name: "${{ needs.export.outputs.model_id }} (${{ inputs.version }})"
+          name: "Release ${{ inputs.version }}"
+          append_body: true
           body: |
-            Published ONNX model artifacts to Hugging Face:
-            https://huggingface.co/${{ needs.export.outputs.hf_repo }}/tree/${{ inputs.version }}
-
-            Attached `meta.json` and `checksums.sha256` serve as immutable build provenance.
+            - **${{ needs.export.outputs.model_id }}**: https://huggingface.co/${{ needs.export.outputs.hf_repo }}/tree/${{ inputs.version }}
           files: |
-            dist/meta.json
-            dist/checksums.sha256
+            dist/${{ needs.export.outputs.model_id }}-meta.json
+            dist/${{ needs.export.outputs.model_id }}-checksums.sha256

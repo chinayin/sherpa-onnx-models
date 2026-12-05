@@ -30,7 +30,7 @@ jobs:
       - name: Install offline check dependencies
         run: |
           python -m venv .venv
-          .venv/bin/pip install --no-cache-dir -r requirements-dev.txt
+          .venv/bin/pip install --no-cache-dir --group dev
           sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
 
       - name: Run make check
