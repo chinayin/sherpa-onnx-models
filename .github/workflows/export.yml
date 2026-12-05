@@ -1,0 +1,148 @@
+name: Export and Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      config:
+        description: Model config under configs/
+        required: true
+        default: qwen3-asr-1.7b-int8.yaml
+        type: choice
+        options:
+          - qwen3-asr-0.6b-int8.yaml
+          - qwen3-asr-1.7b-int8.yaml
+      runner:
+        description: Runner label (ubuntu-latest public 16 GiB or self-hosted ECS)
+        required: true
+        default: ubuntu-latest
+        type: choice
+        options:
+          - ubuntu-latest
+          - self-hosted
+      swap_gb:
+        description: Swap GiB to allocate on ubuntu-latest (0 to disable)
+        required: false
+        default: "16"
+        type: string
+      publish:
+        description: Publish verified artifacts to Hugging Face (false = dry-run)
+        required: true
+        default: false
+        type: boolean
+      version:
+        description: Optional CalVer release tag without leading zeros (e.g. v26.12.5)
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: export-${{ inputs.config }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
+  export:
+    needs: check
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 240
+    environment: ${{ inputs.publish && 'hf-publish' || '' }}
+    outputs:
+      model_id: ${{ steps.meta.outputs.model_id }}
+      hf_repo: ${{ steps.meta.outputs.hf_repo }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Prepare GitHub-hosted runner disk and swap
+        if: ${{ inputs.runner == 'ubuntu-latest' }}
+        run: bash scripts/prepare_runner.sh --swap-gb "${{ inputs.swap_gb }}"
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+
+      - name: Install export toolchain (PyTorch CPU)
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.15.0
+          .venv/bin/pip install --no-cache-dir -r requirements-export.txt -r requirements-verify.txt
+
+      - name: Fetch pinned upstream safetensors from Hugging Face
+        run: make fetch CONFIG="configs/${{ inputs.config }}"
+
+      - name: Export ONNX components in isolated processes
+        run: make export CONFIG="configs/${{ inputs.config }}"
+
+      - name: Remove upstream weights to reclaim disk before quantization
+        run: rm -rf local/upstream
+
+      - name: Quantize to INT8 and validate final contract
+        run: make quantize CONFIG="configs/${{ inputs.config }}"
+
+      - name: Run sherpa-onnx runtime verification gates
+        run: make verify CONFIG="configs/${{ inputs.config }}"
+
+      - name: Build checksums.sha256, meta.json, and HF Model Card
+        run: make manifest CONFIG="configs/${{ inputs.config }}" VERSION="${{ inputs.version }}"
+
+      - name: Resolve artifact metadata
+        id: meta
+        run: |
+          MODEL_ID=$(.venv/bin/python -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["model_id"])' "configs/${{ inputs.config }}")
+          HF_REPO=$(.venv/bin/python -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["publish"]["hf_repo"])' "configs/${{ inputs.config }}")
+          echo "model_id=${MODEL_ID}" >> "${GITHUB_OUTPUT}"
+          echo "hf_repo=${HF_REPO}" >> "${GITHUB_OUTPUT}"
+
+      - name: Upload provenance bundle artifact (meta.json + checksums.sha256)
+        uses: actions/upload-artifact@v7
+        with:
+          name: provenance-${{ steps.meta.outputs.model_id }}
+          path: |
+            local/out/${{ steps.meta.outputs.model_id }}/meta.json
+            local/out/${{ steps.meta.outputs.model_id }}/checksums.sha256
+            local/out/${{ steps.meta.outputs.model_id }}/README.md
+          retention-days: 30
+
+      - name: Dry-run or publish to Hugging Face
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          if [ "${{ inputs.publish }}" = "true" ]; then
+            make publish CONFIG="configs/${{ inputs.config }}" VERSION="${{ inputs.version }}" DRY_RUN=0
+          else
+            make publish CONFIG="configs/${{ inputs.config }}" VERSION="${{ inputs.version }}" DRY_RUN=1
+          fi
+
+  release:
+    needs: export
+    if: ${{ inputs.publish && inputs.version != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download provenance bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: provenance-${{ needs.export.outputs.model_id }}
+          path: dist
+
+      - name: Create GitHub Release with provenance files
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ inputs.version }}
+          name: "${{ needs.export.outputs.model_id }} (${{ inputs.version }})"
+          body: |
+            Published ONNX model artifacts to Hugging Face:
+            https://huggingface.co/${{ needs.export.outputs.hf_repo }}/tree/${{ inputs.version }}
+
+            Attached `meta.json` and `checksums.sha256` serve as immutable build provenance.
+          files: |
+            dist/meta.json
+            dist/checksums.sha256

@@ -1,0 +1,24 @@
+model_id: sherpa-onnx-qwen3-asr-0.6B-int8
+family: qwen3-asr
+
+upstream:
+  source: huggingface
+  repo: Qwen/Qwen3-ASR-0.6B
+  revision: 5eb144179a02acc5e5ba31e748d22b0cf3e303b0
+  license: Apache-2.0
+
+export:
+  chunk_size: 100
+  max_total_len: 1024
+  opset: 17
+  quantize_int8: true
+  keep_fp32: false
+  external_data_threshold_mb: 1900
+
+publish:
+  hf_repo: chinayin/sherpa-onnx-qwen3-asr-0.6B-int8
+  private: false
+
+verify:
+  max_new_tokens: 128
+  num_threads: 4

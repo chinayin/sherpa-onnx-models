@@ -1,0 +1,13 @@
+.git/
+.github/
+/local/
+.venv/
+.pytest_cache/
+.ruff_cache/
+__pycache__/
+dist/
+*.onnx
+*.onnx.data
+*.safetensors
+*.tar.bz2
+*.tar.zst

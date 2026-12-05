@@ -1,0 +1,38 @@
+# Secrets and local overrides; only the examples are tracked
+.env
+.env.*
+!.env.example
+
+# Machine-local artifacts: exports, upstream weights, e2e output, virtualenvs
+/local/
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Agent tooling
+.claude/worktrees/
+.superpowers/
+.worktrees/
+.codegraph/
+.kiro/
+
+# Python tooling and build artifacts
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+
+# Guard against accidentally committing large model weights
+*.onnx
+*.onnx.data
+*.safetensors
+*.bin
+*.pt
+*.tar.bz2
+*.tar.zst
