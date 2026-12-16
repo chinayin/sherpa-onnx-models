@@ -9,6 +9,7 @@ import shutil
 from pathlib import Path
 
 from config_loader import load_config, resolve_out_dir
+from experiment_decoder import apply_decoder_mode
 from onnx_utils import model_disk_bytes, patch_onnx
 
 
@@ -34,6 +35,7 @@ def _quantize_one(
     opset: int,
     ext_threshold_mb: int,
     keep_fp32: bool,
+    decoder_mode: str,
 ) -> None:
     from onnxruntime.quantization import QuantType, quantize_dynamic
 
@@ -86,6 +88,9 @@ def _quantize_one(
     )
     shutil.rmtree(tmp_dir, ignore_errors=True)
 
+    if stem == "decoder":
+        apply_decoder_mode(dst, decoder_mode)
+
     dst_bytes = model_disk_bytes(dst)
     print(
         f"[quantize] ready: {dst.name} ({dst_bytes / (1024 * 1024):.1f} MiB, external_data={used_ext})",
@@ -121,6 +126,7 @@ def main() -> None:
             opset=opset,
             ext_threshold_mb=ext_threshold_mb,
             keep_fp32=keep_fp32,
+            decoder_mode=export_cfg.get("decoder_mode", "dynamic"),
         )
 
 

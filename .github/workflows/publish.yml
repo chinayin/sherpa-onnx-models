@@ -11,6 +11,15 @@ on:
         options:
           - qwen3-asr-0.6b-int8.yaml
           - qwen3-asr-1.7b-int8.yaml
+      decoder_mode:
+        description: Decoder mode (down_proj variants require 1.7B)
+        required: true
+        default: dynamic
+        type: choice
+        options:
+          - dynamic
+          - down_proj_2
+          - down_proj_all
       runner:
         description: Runner label (ubuntu-latest public 16 GiB or self-hosted ECS)
         required: true
@@ -30,7 +39,7 @@ on:
         default: false
         type: boolean
       version:
-        description: Optional CalVer release tag without leading zeros (e.g. v26.12.5)
+        description: Optional CalVer tag (v26.12.5 or v26.12.5-rc1)
         required: false
         default: ""
         type: string
@@ -44,7 +53,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: publish-${{ inputs.config }}-${{ github.ref }}
+  group: publish-${{ inputs.config }}-${{ contains(inputs.version, '-rc') && inputs.version || 'main' }}
   cancel-in-progress: false
 
 jobs:
@@ -53,6 +62,9 @@ jobs:
 
   export:
     needs: check
+    env:
+      DECODER_MODE: ${{ inputs.decoder_mode }}
+      VERSION: ${{ inputs.version }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 240
     environment: ${{ inputs.publish && 'hf-publish' || '' }}
@@ -62,6 +74,9 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+
+      - name: Validate release tag
+        run: bash scripts/publish_hf.sh --check-version "$VERSION"
 
       - name: Prepare GitHub-hosted runner disk and swap
         if: ${{ inputs.runner == 'ubuntu-latest' }}
@@ -97,7 +112,7 @@ jobs:
             EXPECT_SUBSTRING="拨号"
 
       - name: Build checksums.sha256, meta.json, and HF Model Card
-        run: make manifest CONFIG="configs/${{ inputs.config }}" VERSION="${{ inputs.version }}"
+        run: make manifest CONFIG="configs/${{ inputs.config }}"
 
       - name: Resolve artifact metadata
         id: meta
@@ -126,9 +141,9 @@ jobs:
             REPLACE_FLAG=1
           fi
           if [ "${{ inputs.publish }}" = "true" ]; then
-            make publish CONFIG="configs/${{ inputs.config }}" VERSION="${{ inputs.version }}" DRY_RUN=0 REPLACE_TAG="${REPLACE_FLAG}"
+            make publish CONFIG="configs/${{ inputs.config }}" DRY_RUN=0 REPLACE_TAG="${REPLACE_FLAG}"
           else
-            make publish CONFIG="configs/${{ inputs.config }}" VERSION="${{ inputs.version }}" DRY_RUN=1 REPLACE_TAG="${REPLACE_FLAG}"
+            make publish CONFIG="configs/${{ inputs.config }}" DRY_RUN=1 REPLACE_TAG="${REPLACE_FLAG}"
           fi
 
   release:
@@ -155,6 +170,8 @@ jobs:
         with:
           tag_name: ${{ inputs.version }}
           name: "Release ${{ inputs.version }}"
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ contains(inputs.version, '-rc') }}
           append_body: true
           body: |
             - **${{ needs.export.outputs.model_id }}**: https://huggingface.co/${{ needs.export.outputs.hf_repo }}/tree/${{ inputs.version }}

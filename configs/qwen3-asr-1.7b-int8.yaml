@@ -12,6 +12,7 @@ export:
   max_total_len: 1024
   opset: 17
   quantize_int8: true
+  decoder_mode: dynamic
   keep_fp32: false
   external_data_threshold_mb: 1900
 

@@ -15,8 +15,10 @@ import argparse
 import re
 import shutil
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import onnx
+from config_loader import DECODER_PROJECTIONS
 from onnx import TensorProto, helper
 from onnx_utils import validate_external_data_paths
 
@@ -113,6 +115,37 @@ def rewrite_decoder(model: onnx.ModelProto, select: str) -> int:
         if n.op_type != "DynamicQuantizeLinear" or not used.isdisjoint(n.output)
     )
     return len(replacements)
+
+
+def check_decoder_mode(model: onnx.ModelProto, mode: str) -> None:
+    """Check the selected 1.7B projections before publishing the recipe."""
+    actual = {
+        n.name
+        for n in model.graph.node
+        if n.op_type == "MatMul" and n.name.endswith("/MatMul_quant_float")
+    }
+    expected = {f"/{name}/MatMul_quant_float" for name in DECODER_PROJECTIONS[mode]}
+    if actual != expected:
+        raise ValueError(f"Decoder graph does not match decoder_mode={mode}")
+
+
+def apply_decoder_mode(path: Path, mode: str) -> None:
+    """Update the final graph in place, leaving any external weights untouched."""
+    if mode == "dynamic":
+        return
+    select = r"^/(" + "|".join(DECODER_PROJECTIONS[mode]) + r")/"
+    model = onnx.load(path, load_external_data=False)
+    count = rewrite_decoder(model, select)
+    check_decoder_mode(model, mode)
+    with NamedTemporaryFile(
+        dir=path.parent, suffix=".onnx", delete_on_close=False
+    ) as tmp:
+        tmp.write(model.SerializeToString())
+        tmp.close()
+        onnx.checker.check_model(tmp.name)
+        shutil.copymode(path, tmp.name)
+        Path(tmp.name).replace(path)
+    print(f"[quantize] decoder_mode={mode}, converted {count} projections", flush=True)
 
 
 def build(source: Path, output: Path, select: str) -> int:

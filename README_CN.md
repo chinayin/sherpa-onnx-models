@@ -33,11 +33,15 @@ make check
 
 导出与发布工作流仅支持手动触发（`Actions -> Publish Model -> Run workflow`）：
 
-1. 先用 `config=qwen3-asr-0.6b-int8`、`publish=false` 跑通整条流水线；
-2. 再跑 `config=qwen3-asr-1.7b-int8`（先 `publish=false` 干跑验收，再设 `publish=true` 并指定 CalVer 标签如 `v26.12.5` 正式发布）；
+1. 先用 `config=qwen3-asr-0.6b-int8.yaml`、`publish=false` 跑通整条流水线；
+2. 再跑 `config=qwen3-asr-1.7b-int8.yaml`（先 `publish=false` 干跑验收，再设 `publish=true` 并指定 CalVer 标签如 `v26.12.5` 正式发布）；
 3. Runner 支持默认 `ubuntu-latest`（Public 仓 16 GiB RAM + 自动清盘 + 16 GiB Swap + 分进程导出）以及 `self-hosted`（临时按量 ECS 一次性 Runner）。
 
 请在 GitHub 仓库的 `hf-publish` Environment 中配置细粒度 `HF_TOKEN` Secret（仅授予 `chinayin` 下目标模型仓写权限）。
+
+1.7B INT8 可在工作流选择 `decoder_mode`，本地通过 YAML 的 `export.decoder_mode` 设置。默认 `dynamic` 保留原图，`down_proj_2` 仅调整第 3 层，`down_proj_all` 调整全部 28 层的 down_proj。调整后的投影先按通道还原权重再做 MatMul，运行时可能重新融合算子。本地用环境变量 `DECODER_MODE` 覆盖配置时，量化和生成清单须使用相同值。可在 `meta.json` 核对 `export.decoder_mode`。
+
+候选版可使用 `v26.12.17-rc1` 这样的标签。工作流向 HF 的 `candidate-<标签>` 分支上传模型并在该分支打标签，GitHub Release 标为预发布。不同候选按完整标签下载到独立目录。正式版仍更新 HF 的 `main`。
 
 ## 本机拉取与校验（`hf` CLI）
 

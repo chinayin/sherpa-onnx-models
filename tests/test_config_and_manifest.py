@@ -83,3 +83,23 @@ def test_write_manifest_bundle_creates_meta_checksums_and_readme(
     assert "7278e1e70fe206f11671096ffdd38061171dd6e5" in card
     assert "meta.json" in card
     assert "checksums.sha256" in card
+
+
+def test_decoder_mode_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    from build_manifest import build_meta
+
+    config = REPO_ROOT / "configs/qwen3-asr-1.7b-int8.yaml"
+    monkeypatch.delenv("DECODER_MODE", raising=False)
+    assert load_config(config)["export"]["decoder_mode"] == "dynamic"
+    monkeypatch.setenv("DECODER_MODE", "down_proj_2")
+    cfg = load_config(config)
+    meta = build_meta(cfg, [], "v26.12.17-rc1")
+    assert meta["export"]["decoder_mode"] == "down_proj_2"
+    cfg["export"]["quantize_int8"] = False
+    with pytest.raises(ValueError, match="requires"):
+        validate_config(cfg)
+    with pytest.raises(ValueError, match="requires"):
+        load_config(REPO_ROOT / "configs/qwen3-asr-0.6b-int8.yaml")
+    monkeypatch.setenv("DECODER_MODE", "unknown")
+    with pytest.raises(ValueError, match="decoder_mode"):
+        load_config(config)

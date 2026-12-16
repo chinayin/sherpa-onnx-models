@@ -125,3 +125,67 @@ def test_reject_invalid_or_existing_output(decoder: Path, tmp_path: Path) -> Non
     with pytest.raises(ValueError, match="Unexpected dynamic quantization"):
         build(decoder, out, ".*")
     assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    "mode,count", [("dynamic", 0), ("down_proj_2", 1), ("down_proj_all", 28)]
+)
+def test_factory_decoder_modes(mode: str, count: int, tmp_path: Path) -> None:
+    from experiment_decoder import apply_decoder_mode, check_decoder_mode
+    from onnx import TensorProto, helper, numpy_helper
+    from onnxruntime.quantization import QuantType, quantize_dynamic
+
+    names = ["down_proj"] + [f"down_proj_{i}" for i in range(1, 28)]
+    rng = np.random.default_rng(20)
+    graph = helper.make_graph(
+        [
+            helper.make_node(
+                "MatMul", ["x", name + "w"], [name], name=f"/{name}/MatMul"
+            )
+            for name in names
+        ],
+        "decoder",
+        [helper.make_tensor_value_info("x", TensorProto.FLOAT, [1, 8])],
+        [
+            helper.make_tensor_value_info(name, TensorProto.FLOAT, [1, 8])
+            for name in names
+        ],
+        [
+            numpy_helper.from_array(
+                rng.normal(size=(8, 8)).astype("float32"), name + "w"
+            )
+            for name in names
+        ],
+    )
+    model = helper.make_model(
+        graph, opset_imports=[helper.make_opsetid("", 17)], ir_version=9
+    )
+    path = tmp_path / "decoder.int8.onnx"
+    quantize_dynamic(model, path, weight_type=QuantType.QUInt8, per_channel=True)
+    before = path.read_bytes()
+    apply_decoder_mode(path, mode)
+    result = onnx.load(path)
+    check_decoder_mode(result, mode)
+    assert sum(n.op_type == "MatMulInteger" for n in result.graph.node) == 28 - count
+    if mode == "dynamic":
+        assert path.read_bytes() == before
+    else:
+        with pytest.raises(ValueError, match="does not match"):
+            check_decoder_mode(result, "dynamic")
+    if count == 1:
+        assert any(
+            n.name == "/down_proj_2/MatMul_quant_float" for n in result.graph.node
+        )
+
+
+def test_incomplete_projection_set_keeps_original(decoder: Path) -> None:
+    from experiment_decoder import apply_decoder_mode
+
+    graph = onnx.load(decoder)
+    for node in graph.graph.node:
+        node.name = node.name.replace("/up_proj/", "/down_proj/")
+    onnx.save(graph, decoder)
+    before = decoder.read_bytes()
+    with pytest.raises(ValueError, match="does not match"):
+        apply_decoder_mode(decoder, "down_proj_all")
+    assert decoder.read_bytes() == before

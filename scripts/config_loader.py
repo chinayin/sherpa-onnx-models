@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 from typing import Any
 
 import yaml
+
+DECODER_PROJECTIONS = {
+    "dynamic": (),
+    "down_proj_2": ("down_proj_2",),
+    "down_proj_all": ("down_proj", *(f"down_proj_{i}" for i in range(1, 28))),
+}
 
 SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -23,6 +30,8 @@ def load_config(config_path: str | Path) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise TypeError(f"invalid config root in {path}: expected mapping")
 
+    if isinstance(data.get("export"), dict) and (mode := os.getenv("DECODER_MODE")):
+        data["export"]["decoder_mode"] = mode
     validate_config(data, source=str(path))
     return data
 
@@ -67,6 +76,14 @@ def validate_config(cfg: dict[str, Any], source: str = "<config>") -> None:
         raise ValueError(f"{source}: export.opset must be >= 13")
     if int(export.get("external_data_threshold_mb", 0)) <= 0:
         raise ValueError(f"{source}: export.external_data_threshold_mb must be > 0")
+
+    mode = export.get("decoder_mode", "dynamic")
+    if mode not in DECODER_PROJECTIONS:
+        raise ValueError(f"{source}: invalid export.decoder_mode={mode!r}")
+    if mode != "dynamic" and (
+        upstream_repo != "Qwen/Qwen3-ASR-1.7B" or not export.get("quantize_int8", True)
+    ):
+        raise ValueError(f"{source}: {mode} requires Qwen3-ASR-1.7B INT8")
 
     publish = cfg.get("publish")
     if not isinstance(publish, dict):

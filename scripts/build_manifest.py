@@ -93,6 +93,9 @@ def build_meta(
             "max_total_len": int(export_cfg["max_total_len"]),
             "opset": int(export_cfg["opset"]),
             "quantization": quant,
+            "decoder_mode": export_cfg.get("decoder_mode", "dynamic")
+            if quant == "int8_dynamic"
+            else "fp32",
             "external_data": has_external_data,
         },
         "toolchain": {
@@ -163,6 +166,7 @@ ONNX export of [`{upstream["repo"]}`](https://huggingface.co/{upstream["repo"]})
 - **Export recipe**: [`{build_meta["repo"]}`](https://github.com/{build_meta["repo"]}) (`{build_meta["commit"] or "local"}`)
 {run_line}- **Release version**: `{meta["version"]}`
 - **Quantization**: `{export_meta["quantization"]}` (`max_total_len={export_meta["max_total_len"]}`, `opset={export_meta["opset"]}`, `external_data={export_meta["external_data"]}`)
+- **Decoder mode**: `{export_meta["decoder_mode"]}`
 - **Built at**: `{build_meta["built_at"]}`
 
 Full build metadata is recorded in `meta.json` and file digests in `checksums.sha256`.
@@ -222,6 +226,14 @@ def main() -> None:
     args = parse_args()
     cfg = load_config(args.config)
     out_dir = resolve_out_dir(cfg, args.out_root)
+    if cfg["upstream"]["repo"] == "Qwen/Qwen3-ASR-1.7B" and cfg["export"].get(
+        "quantize_int8", True
+    ):
+        import onnx
+        from experiment_decoder import check_decoder_mode
+
+        graph = onnx.load(out_dir / "decoder.int8.onnx", load_external_data=False)
+        check_decoder_mode(graph, cfg["export"].get("decoder_mode", "dynamic"))
     meta = write_manifest_bundle(cfg=cfg, out_dir=out_dir, version=args.version)
     print(
         f"[manifest] wrote checksums.sha256, meta.json, README.md ({len(meta['files'])} files)",

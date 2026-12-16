@@ -97,5 +97,41 @@ else
   bad "publish_hf.sh --confirm without HF_TOKEN exited ${RC}, expected 2"
 fi
 
+# 4. 用本地替身验证候选发布不会向默认分支上传文件
+mkdir -p "${TMP}/bin"
+cat > "${TMP}/bin/hf" <<'MOCK'
+#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >> "${HF_CALLS}"
+MOCK
+chmod +x "${TMP}/bin/hf"
+
+mock_publish() {
+  (cd "${REPO_ROOT}" && PATH="${TMP}/bin:${PATH}" HF_TOKEN=mock-hf-token HF_CALLS="${TMP}/calls" \
+    bash "${SCRIPT_DIR}/publish_hf.sh" --config configs/qwen3-asr-1.7b-int8.yaml \
+    --out-root "${TMP}/out" --confirm "$@") >/dev/null 2>&1
+}
+
+if mock_publish --version v26.12.17-rc1 &&
+  grep -q '^repos branch create .* candidate-v26.12.17-rc1 ' "${TMP}/calls" &&
+  grep -q '^upload .* --revision candidate-v26.12.17-rc1 ' "${TMP}/calls" &&
+  grep -q '^repos tag create .* v26.12.17-rc1 .* --revision candidate-v26.12.17-rc1 ' "${TMP}/calls"; then
+  ok "candidate upload and tag use the same isolated branch"
+else
+  bad "candidate branch isolation failed"
+fi
+: > "${TMP}/calls"
+if mock_publish --version v26.12.17-rc0 || mock_publish --version v26.12.17-rc1 --replace-tag || [ -s "${TMP}/calls" ]; then
+  bad "invalid candidate or tag replacement was accepted"
+else
+  ok "invalid candidate and tag replacement rejected before upload"
+fi
+if mock_publish --version v26.12.17-1 && grep -q '^upload ' "${TMP}/calls" &&
+  ! grep -Eq 'branch create|--revision' "${TMP}/calls"; then
+  ok "stable upload still uses the default branch"
+else
+  bad "stable upload changed unexpectedly"
+fi
+
 echo "result: PASS=${PASS} FAIL=${FAIL}"
 [ "${FAIL}" -eq 0 ]

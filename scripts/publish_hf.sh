@@ -31,7 +31,8 @@ Refuses to push by default; pass --confirm to perform the upload.
 Options:
   --config PATH     Model YAML config file (required)
   --out-root PATH   Root directory containing exported models (default: local/out)
-  --version TAG     Optional CalVer tag to create on HF (e.g. v26.12.5)
+  --version TAG     CalVer tag (e.g. v26.12.5 or v26.12.5-rc1 on an isolated branch)
+  --check-version TAG  Validate a version and exit without publishing
   --dry-run         Print the upload plan without pushing (default)
   --confirm         Actually upload to Hugging Face (requires HF_TOKEN)
   --replace-tag     Delete an existing remote HF tag of the same name before recreating it
@@ -44,6 +45,19 @@ Exit codes:
   2  Precondition not met (missing tool, artifact, or HF_TOKEN)
 EOF
 }
+
+validate_version() {
+  # 正式版保留原有日期及序号格式，候选版使用独立分支。
+  if [ -n "$1" ] && ! [[ "$1" =~ ^v[1-9][0-9]*\.([1-9]|1[0-2])\.([1-9]|[12][0-9]|3[01])(-(rc)?[1-9][0-9]*)?$ ]]; then
+    die "invalid version (expected vYY.M.D, vYY.M.D-N or vYY.M.D-rcN)"
+  fi
+}
+
+if [ "${1:-}" = "--check-version" ]; then
+  [ "$#" -eq 2 ] || die "--check-version requires a value"
+  validate_version "$2"
+  exit 0
+fi
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -102,11 +116,11 @@ done
 [ -n "${CONFIG}" ] || { usage >&2; die "--config is required"; }
 [ -f "${CONFIG}" ] || { echo "Error: config file not found: ${CONFIG}" >&2; exit 2; }
 
-if [ -n "${VERSION}" ]; then
-  # 遵循 gox CalVer 规范：vYY.M.D 或 vYY.M.D-N，禁止月/日前导零
-  if ! [[ "${VERSION}" =~ ^v[1-9][0-9]*\.([1-9]|1[0-2])\.([1-9]|[12][0-9]|3[01])(-[1-9][0-9]*)?$ ]]; then
-    die "invalid --version tag '${VERSION}' (expected CalVer vYY.M.D without leading zeros, e.g. v26.12.5)"
-  fi
+validate_version "${VERSION}"
+REVISION_ARGS=()
+if [[ "${VERSION}" == *-rc* ]]; then
+  [ "${REPLACE_TAG}" -eq 0 ] || die "Cannot replace a release candidate tag"
+  REVISION_ARGS=(--revision "candidate-${VERSION}")
 fi
 
 # 优先使用本地 venv 或系统 python3 读取 YAML 字段
@@ -154,6 +168,9 @@ fi
 if [ "${DRY_RUN}" -eq 1 ] || [ "${CONFIRM}" -eq 0 ]; then
   echo "dry-run: model_dir=${MODEL_DIR}" >&2
   echo "dry-run: target=https://huggingface.co/${HF_REPO} (private=${IS_PRIVATE})" >&2
+  if [ "${#REVISION_ARGS[@]}" -gt 0 ]; then
+    echo "dry-run: would create isolated HF branch ${REVISION_ARGS[1]}" >&2
+  fi
   echo "dry-run: commit_message=${COMMIT_MSG}" >&2
   if [ -n "${VERSION}" ]; then
     echo "dry-run: would create HF tag ${VERSION}" >&2
@@ -183,10 +200,14 @@ if [ "${IS_PRIVATE}" -eq 1 ]; then
 fi
 "${HF_BIN}" "${CREATE_ARGS[@]}" >&2
 
+if [ "${#REVISION_ARGS[@]}" -gt 0 ]; then
+  "${HF_BIN}" repos branch create "${HF_REPO}" "${REVISION_ARGS[1]}" --repo-type model --exist-ok >&2
+fi
+
 echo "Uploading ${MODEL_DIR} -> ${HF_REPO}..." >&2
 "${HF_BIN}" upload "${HF_REPO}" "${MODEL_DIR}" . \
   --repo-type model \
-  --commit-message "${COMMIT_MSG}" >&2
+  "${REVISION_ARGS[@]}" --commit-message "${COMMIT_MSG}" >&2
 
 if [ -n "${VERSION}" ]; then
   if [ "${REPLACE_TAG}" -eq 1 ]; then
@@ -196,7 +217,7 @@ if [ -n "${VERSION}" ]; then
   echo "Creating HF tag ${VERSION} on ${HF_REPO}..." >&2
   "${HF_BIN}" repos tag create "${HF_REPO}" "${VERSION}" \
     --repo-type model \
-    --message "Release ${VERSION} (${UPSTREAM_REPO}@${UPSTREAM_REV:0:7})" >&2
+    "${REVISION_ARGS[@]}" --message "Release ${VERSION} (${UPSTREAM_REPO}@${UPSTREAM_REV:0:7})" >&2
 fi
 
 echo "https://huggingface.co/${HF_REPO}"
